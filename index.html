@@ -288,7 +288,7 @@ Object.assign(A,{
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('#auth')){const b=document.querySelector('#auth .btn.p');if(b)b.click()}});
 let sid=null;try{sid=localStorage.getItem(SK)}catch(e){}
 /* ---------- Supabase login (Module 6A) ---------- */
-const SUPA_URL='PASTE_PROJECT_URL_HERE',SUPA_KEY='PASTE_PUBLISHABLE_KEY_HERE';
+const SUPA_URL='https://aosgopegiiqthwrzgajs.supabase.co/rest/v1/',SUPA_KEY='sb_publishable_Y0Q7cSsZd_YUjFNBKWIhrw_4rOiiWW0';
 let sb=null;try{if(window.supabase&&SUPA_URL.startsWith('https://'))sb=window.supabase.createClient(SUPA_URL,SUPA_KEY)}catch(e){}
 if(sb){
  const enterSB=u=>{const md=u.user_metadata||{};enter({id:u.id,name:md.name||u.email})};
