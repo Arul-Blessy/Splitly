@@ -5,6 +5,11 @@
 <title>Splitly – Expense & Split-Bill Tracker</title>
 <meta name="claude:search" content="Expense and split-bill tracker that runs fully in the browser. Track expenses and income by category with a monthly budget, split group bills with custom amounts per person, send unpaid reminders every few hours and pay through UPI apps like GPay, PhonePe and Paytm. Similar to Splitwise.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#4b3fd6">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
 <style>
@@ -282,6 +287,7 @@ Object.assign(A,{
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('#auth')){const b=document.querySelector('#auth .btn.p');if(b)b.click()}});
 let sid=null;try{sid=localStorage.getItem(SK)}catch(e){}
 const su=users().find(x=>x.id===sid);su?enter(su):authView();setInterval(checkRem,6e4);
+if('serviceWorker' in navigator)window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}});
 </script>
 </body>
 </html>
