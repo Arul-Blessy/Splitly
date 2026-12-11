@@ -63,6 +63,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
   <div id="view"></div>
 </div>
 <div id="auth"></div><div id="modal"></div><div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 const CATS=['Food','Snacks','Groceries','Accessories','Dress','Transport','Bills','Rent','Health','Entertainment','Travel','Education','Others'];
 const COL=['#4b3fd6','#e07a1f','#12a37f','#d6336c','#2b8be0','#8a6d00','#7b4fd6','#c2410c','#0f766e','#a21caf','#475569','#65a30d','#94a3b8'];
@@ -286,7 +287,31 @@ Object.assign(A,{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('#auth')){const b=document.querySelector('#auth .btn.p');if(b)b.click()}});
 let sid=null;try{sid=localStorage.getItem(SK)}catch(e){}
-const su=users().find(x=>x.id===sid);su?enter(su):authView();setInterval(checkRem,6e4);
+/* ---------- Supabase login (Module 6A) ---------- */
+const SUPA_URL='PASTE_PROJECT_URL_HERE',SUPA_KEY='PASTE_PUBLISHABLE_KEY_HERE';
+let sb=null;try{if(window.supabase&&SUPA_URL.startsWith('https://'))sb=window.supabase.createClient(SUPA_URL,SUPA_KEY)}catch(e){}
+if(sb){
+ const enterSB=u=>{const md=u.user_metadata||{};enter({id:u.id,name:md.name||u.email})};
+ authView=function(msg){const up=mode==='up';$('#app').hidden=true;modal('');
+  $('#auth').innerHTML=`<div class="auth"><h1 style="text-align:center;margin-bottom:12px">Splitly</h1><div class="card"><div class="tabs"><button class="tab" aria-selected="${!up}" data-a="authMode" data-k="in">Log in</button><button class="tab" aria-selected="${up}" data-a="authMode" data-k="up">Sign up</button></div>
+  ${up?'<label for="a-name">Name</label><input id="a-name" maxlength="30" autocomplete="name"><label for="a-phone" style="margin-top:10px">Mobile number</label><input id="a-phone" type="tel" inputmode="tel" maxlength="16" autocomplete="tel" placeholder="98765 43210">':''}
+  <label for="a-email" style="margin-top:10px">Email</label><input id="a-email" type="email" autocomplete="email">
+  <label for="a-pin" style="margin-top:10px">Password (6 or more characters)</label><input id="a-pin" type="password" autocomplete="${up?'new-password':'current-password'}">
+  <p class="err" id="a-err">${esc(msg||'')}</p><button class="btn p" style="width:100%" data-a="${up?'signup':'login'}">${up?'Create account':'Log in'}</button></div></div>`};
+ Object.assign(A,{
+  async login(){const err=$('#a-err');err.textContent='';const{data,error}=await sb.auth.signInWithPassword({email:$('#a-email').value.trim(),password:$('#a-pin').value});
+   if(error)return err.textContent=error.message;enterSB(data.user)},
+  async signup(){const err=$('#a-err'),name=$('#a-name').value.trim(),phone=normPh($('#a-phone').value),email=$('#a-email').value.trim(),pw=$('#a-pin').value;err.textContent='';
+   if(!name)return err.textContent='Enter your name.';if(phone.length<11||phone.length>15)return err.textContent='Enter a 10-digit mobile number.';
+   if(!email)return err.textContent='Enter your email.';if(pw.length<6)return err.textContent='Password must be at least 6 characters.';
+   const{data,error}=await sb.auth.signUp({email,password:pw,options:{data:{name,phone}}});
+   if(error)return err.textContent=/database error/i.test(error.message)?'That mobile number is already registered.':error.message;
+   if(!data.session)return err.textContent='Account created. Check your email to confirm, then log in.';enterSB(data.user)},
+  async logout(){try{await sb.auth.signOut()}catch(e){}save();me=null;K='';S=def();mode='in';authView()}
+ });
+ sb.auth.getSession().then(({data})=>{data.session?enterSB(data.session.user):authView()}).catch(()=>authView());
+}else{const su=users().find(x=>x.id===sid);su?enter(su):authView()}
+setInterval(checkRem,6e4);
 if('serviceWorker' in navigator)window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}});
 </script>
 </body>
