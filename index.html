@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#4b3fd6">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes"> 
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
 <style>
@@ -92,7 +92,7 @@ function drawSum(){
  const by={};spend.forEach(t=>by[t.cat]=(by[t.cat]||0)+t.amt);
  const top=Object.entries(by).sort((a,b)=>b[1]-a[1]);
  const left=S.set.cap-spent;
- const owed=S.bills.reduce((a,b)=>a+b.members.filter(x=>!x.me&&!x.paid).reduce((s,x)=>s+x.amt,0),0);
+ const owed=S.bills.filter(b=>b.mine!==false).reduce((a,b)=>a+b.members.filter(x=>!x.me&&!x.paid).reduce((s,x)=>s+x.amt,0),0);
  $('#sum').innerHTML=dueCard()+`<div class="card hero"><div class="stat"><small>${left<0?'Over budget in '+monthName()+' by':'Left to spend in '+monthName()}</small><b>${fmt(Math.abs(left))}</b></div><div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><label for="inl-cap" style="margin:0;color:inherit;opacity:.9">Monthly budget (₹)</label><input id="inl-cap" type="number" inputmode="decimal" min="0" step="1" value="${S.set.cap/100}" style="width:130px;min-height:36px"></div>
  <div class="bar" style="background:rgba(255,255,255,.3)"><i style="width:${Math.min(100,S.set.cap?spent/S.set.cap*100:0)}%;background:#fff"></i></div></div>
  <div class="grid"><div class="card stat"><small>Spent</small><b>${fmt(spent)}</b></div><div class="card stat"><small>Income</small><b>${fmt(inc)}</b></div>
@@ -157,10 +157,10 @@ function equalise(){const d=ui.draft,t=paise(d.total);if(!(t>0))return toast('En
 
 /* ---------- pay via UPI ---------- */
 function payModal(bid,mid){const b=S.bills.find(x=>x.id===bid),m=b&&b.members.find(x=>x.id===mid);if(!m)return;
- if(!S.set.upi){modal('<h2>Add your UPI ID first</h2><p>Payments go to your UPI ID. Add it in Settings.</p><button class="btn p" data-a="settings">Open settings</button>');return}
- const p=`pa=${encodeURIComponent(S.set.upi)}&pn=${encodeURIComponent(S.set.name||'Splitly')}&am=${(m.amt/100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(b.title)}`;
+ const UP=b.mine===false?(b.upi||''):S.set.upi,UN=b.mine===false?(b.ownerName||'Splitly'):(S.set.name||'Splitly');if(!UP){modal('<h2>Add your UPI ID first</h2><p>Payments go to your UPI ID. Add it in Settings.</p><button class="btn p" data-a="settings">Open settings</button>');return}
+ const p=`pa=${encodeURIComponent(UP)}&pn=${encodeURIComponent(UN)}&am=${(m.amt/100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(b.title)}`;
  const apps=[['GPay','tez://upi/pay?'],['PhonePe','phonepe://pay?'],['Paytm','paytmmp://pay?'],['super.money','upi://pay?'],['Navi','upi://pay?'],['Any UPI app','upi://pay?']];
- modal(`<h2>${esc(m.name)} pays ${fmt(m.amt)}</h2><p style="color:var(--mut)">To ${esc(S.set.upi)} for ${esc(b.title)}. Open this on the phone that has the UPI app.</p>
+ modal(`<h2>${esc(m.name)} pays ${fmt(m.amt)}</h2><p style="color:var(--mut)">To ${esc(UP)} for ${esc(b.title)}. Open this on the phone that has the UPI app.</p>
  <div class="apps">${apps.map(([n,u])=>`<a href="${u}${p}" data-a="launch" data-b="${bid}" data-m="${mid}">${n}</a>`).join('')}</div>
  <p style="color:var(--mut);font-size:13px">super.money and Navi open through your phone’s UPI chooser. When you come back, Splitly asks if the payment went through.</p><button class="btn" data-a="close">Close</button>`)}
 function setPaid(bid,mid){const b=S.bills.find(x=>x.id===bid),m=b&&b.members.find(x=>x.id===mid);if(!m||m.paid)return;
@@ -183,7 +183,7 @@ function checkRem(){if(!me)return;const gap=S.set.hrs*36e5,now=Date.now();let c=
  S.bills.forEach(b=>b.members.forEach(m=>{if(!m.me&&!m.paid&&now-(m.last||b.ts)>=gap){m.last=now;m.due=true;c++;notify('Still unpaid: '+m.name,'Owes '+fmt(m.amt)+' for “'+b.title+'”.',{b:b.id,m:m.id})}}));if(c){save();drawSum()}}
 
 /* ---------- people & history ---------- */
-function drawPeople(){const P={};S.bills.forEach(b=>b.members.forEach(m=>{if(m.me)return;const k=m.name.trim().toLowerCase();const p=P[k]=P[k]||{n:m.name,paid:0,due:0};m.paid?p.paid+=m.amt:p.due+=m.amt}));
+function drawPeople(){const P={};S.bills.forEach(b=>b.members.forEach(m=>{if(m.me||b.mine===false)return;const k=m.name.trim().toLowerCase();const p=P[k]=P[k]||{n:m.name,paid:0,due:0};m.paid?p.paid+=m.amt:p.due+=m.amt}));
  const L=Object.values(P);
  $('#view').innerHTML=`<div class="card"><h2>People</h2>${L.length?L.map(p=>`<div class="tx"><div><b>${esc(p.n)}</b><div class="m">Given on their behalf: ${fmt(p.paid+p.due)}</div></div><div style="text-align:right"><div class="amt in">Paid ${fmt(p.paid)}</div><div class="amt" style="color:var(--warn)">Owes ${fmt(p.due)}</div></div></div>`).join(''):'<div class="empty">People appear here after you create a split bill.</div>'}</div>
  <div class="card"><h2>Payment history</h2>${S.pay.length?S.pay.map(x=>`<div class="tx"><div><b>${esc(x.name)}</b><div class="m">${esc(x.bill)} · ${new Date(x.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</div></div><div class="amt in">+${fmt(x.amt)}</div></div>`).join(''):'<div class="empty">No payments received yet.</div>'}</div>`}
@@ -291,7 +291,7 @@ let sid=null;try{sid=localStorage.getItem(SK)}catch(e){}
 const SUPA_URL='https://aosgopegiiqthwrzgajs.supabase.co/rest/v1/',SUPA_KEY='sb_publishable_Y0Q7cSsZd_YUjFNBKWIhrw_4rOiiWW0';
 let sb=null;try{if(window.supabase&&SUPA_URL.startsWith('https://'))sb=window.supabase.createClient(SUPA_URL,SUPA_KEY)}catch(e){}
 if(sb){
- const enterSB=u=>{const md=u.user_metadata||{};enter({id:u.id,name:md.name||u.email})};
+ const enterSB=u=>{const md=u.user_metadata||{};enter({id:u.id,name:md.name||u.email,phone:md.phone||''});pull();subscribe()};
  authView=function(msg){const up=mode==='up';$('#app').hidden=true;modal('');
   $('#auth').innerHTML=`<div class="auth"><h1 style="text-align:center;margin-bottom:12px">Splitly</h1><div class="card"><div class="tabs"><button class="tab" aria-selected="${!up}" data-a="authMode" data-k="in">Log in</button><button class="tab" aria-selected="${up}" data-a="authMode" data-k="up">Sign up</button></div>
   ${up?'<label for="a-name">Name</label><input id="a-name" maxlength="30" autocomplete="name"><label for="a-phone" style="margin-top:10px">Mobile number</label><input id="a-phone" type="tel" inputmode="tel" maxlength="16" autocomplete="tel" placeholder="98765 43210">':''}
@@ -307,8 +307,53 @@ if(sb){
    const{data,error}=await sb.auth.signUp({email,password:pw,options:{data:{name,phone}}});
    if(error)return err.textContent=/database error/i.test(error.message)?'That mobile number is already registered.':error.message;
    if(!data.session)return err.textContent='Account created. Check your email to confirm, then log in.';enterSB(data.user)},
-  async logout(){try{await sb.auth.signOut()}catch(e){}save();me=null;K='';S=def();mode='in';authView()}
+  async logout(){try{await sb.auth.signOut();sb.removeAllChannels()}catch(e){}pulled=false;subbed=false;save();me=null;K='';S=def();mode='in';authView()}
  });
+
+ /* ---------- Module 6B: groups and bills live in the database ---------- */
+ let subbed=false,pulled=false,pt=null;
+ const later=()=>{clearTimeout(pt);pt=setTimeout(pull,400)};
+ function subscribe(){if(subbed)return;subbed=true;sb.channel('splitly').on('postgres_changes',{event:'*',schema:'public',table:'bills'},later).on('postgres_changes',{event:'*',schema:'public',table:'bill_shares'},later).subscribe()}
+ const myShare=b=>b.members.find(x=>x.phone&&x.phone===me.phone);
+ async function pull(){if(!me)return;
+  const[g,gm,b,bs]=await Promise.all([sb.from('groups').select('*'),sb.from('group_members').select('*'),sb.from('bills').select('*').order('created_at',{ascending:false}),sb.from('bill_shares').select('*')]);
+  if(!me)return;const er=g.error||gm.error||b.error||bs.error;if(er){toast('Could not load data: '+er.message);return}
+  const prev={},had=new Set(S.bills.map(x=>x.id));S.bills.forEach(x=>x.members.forEach(m=>prev[m.id]=m));
+  S.groups=g.data.filter(x=>x.owner_id===me.id).map(x=>({id:x.id,name:x.name,members:gm.data.filter(m=>m.group_id===x.id).map(m=>({id:m.id,name:m.name,phone:m.phone}))}));
+  S.bills=b.data.map(x=>({id:x.id,ts:Date.parse(x.created_at),gid:x.group_id||'',mine:x.owner_id===me.id,ownerName:x.owner_name||'',upi:x.payee_upi||'',title:x.title,cat:x.category,date:x.bill_date,total:Number(x.total_paise),
+   members:bs.data.filter(s=>s.bill_id===x.id).map(s=>({id:s.id,name:s.name,phone:s.phone||'',amt:Number(s.amount_paise),me:s.is_owner,paid:s.paid,at:s.paid_at?Date.parse(s.paid_at):0,last:s.last_reminded_at?Date.parse(s.last_reminded_at):0,due:(prev[s.id]||{}).due}))}));
+  if(pulled)S.bills.forEach(x=>{if(x.mine!==false)return;const m=myShare(x);if(!m)return;
+   if(!had.has(x.id))notify('New bill from '+(x.ownerName||'a friend'),'You owe '+fmt(m.amt)+' for \u201c'+x.title+'\u201d.');
+   else if(m.paid&&prev[m.id]&&!prev[m.id].paid)notify('Payment confirmed',(x.ownerName||'Your friend')+' marked your '+fmt(m.amt)+' as paid.')});
+  pulled=true;save();if(!$('#modal').innerHTML&&ui.tab!=='ledger')draw();else{drawSum();badge()}}
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me)pull()});
+ function owedCard(b){const m=myShare(b)||{amt:0,paid:false};
+  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>${esc(b.title)}</b><div style="color:var(--mut);font-size:13px">From ${esc(b.ownerName||'a friend')} \u00b7 ${dt(b.date)}</div></div><span class="chip ${m.paid?'ok':'wait'}">${m.paid?'Paid':'You owe'}</span></div>
+  <div class="amt" style="font-size:22px;margin-top:6px">${fmt(m.amt)}</div>${m.paid||!m.id?'':`<div class="acts"><button class="btn s p" data-a="pay" data-b="${b.id}" data-m="${m.id}">Pay ${esc(b.ownerName||'')}</button></div>`}</div>`}
+ const _bc=billCard;billCard=function(b){return b.mine===false?owedCard(b):_bc(b)};
+ const _sp=setPaid;setPaid=function(bid,mid){const b=S.bills.find(x=>x.id===bid),m=b&&b.members.find(x=>x.id===mid);if(!m)return;
+  if(b.mine===false){modal('');toast('Thanks! '+(b.ownerName||'Your friend')+' will mark it as paid.');return}
+  const was=m.paid;_sp(bid,mid);
+  if(!was&&m.paid)sb.from('bill_shares').update({paid:true,paid_at:new Date(m.at).toISOString()}).eq('id',mid).then(r=>{if(r.error){m.paid=false;toast(r.error.message);draw()}})};
+ const _sb=A.saveBill,_sg=A.saveGroup,_db=A.doDelBill,_dg=A.doDelGroup,_ph=A.savePhone;
+ A.saveBill=async function(){const n=S.bills.length;_sb();if(S.bills.length===n)return;const b=S.bills[0],old=b.id;
+  b.id=crypto.randomUUID();b.mine=true;b.ownerName=S.set.name;b.upi=S.set.upi;b.members.forEach(m=>m.id=crypto.randomUUID());S.tx.forEach(t=>{if(t.bill===old)t.bill=b.id});save();
+  let r=await sb.from('bills').insert({id:b.id,group_id:b.gid||null,title:b.title,category:b.cat,total_paise:b.total,bill_date:b.date,owner_name:S.set.name,payee_upi:S.set.upi||null});
+  if(!r.error)r=await sb.from('bill_shares').insert(b.members.map(m=>({id:m.id,bill_id:b.id,name:m.name,phone:m.phone||null,amount_paise:m.amt,is_owner:!!m.me,paid:!!m.paid,paid_at:m.paid?new Date().toISOString():null})));
+  if(r.error){S.bills=S.bills.filter(x=>x.id!==b.id);S.tx=S.tx.filter(t=>t.bill!==b.id);save();draw();toast('Could not save the bill: '+r.error.message)}};
+ A.saveGroup=async function(){const gid0=ui.gdraft&&ui.gdraft.id;_sg();if($('#g-err'))return;
+  const g=gid0?S.groups.find(x=>x.id===gid0):S.groups[0];if(!g)return;if(!gid0)g.id=crypto.randomUUID();g.members.forEach(m=>m.id=crypto.randomUUID());save();
+  let r=gid0?await sb.from('groups').update({name:g.name}).eq('id',g.id):await sb.from('groups').insert({id:g.id,name:g.name});
+  if(!r.error&&gid0)r=await sb.from('group_members').delete().eq('group_id',g.id);
+  if(!r.error&&g.members.length)r=await sb.from('group_members').insert(g.members.map(m=>({id:m.id,group_id:g.id,name:m.name,phone:m.phone})));
+  if(r.error){toast('Could not save the group: '+r.error.message);pull()}};
+ A.doDelBill=d=>{_db(d);sb.from('bills').delete().eq('id',d.id).then(r=>{if(r.error){toast(r.error.message);pull()}})};
+ A.doDelGroup=d=>{_dg(d);sb.from('groups').delete().eq('id',d.id).then(r=>{if(r.error){toast(r.error.message);pull()}})};
+ A.savePhone=d=>{_ph(d);if($('#p-n'))return;const b=S.bills.find(x=>x.id===d.b),m=b&&b.members.find(x=>x.id===d.m);if(m)sb.from('bill_shares').update({phone:m.phone||null}).eq('id',m.id).then(r=>{if(r.error){toast(r.error.message);pull()}})};
+ checkRem=function(){if(!me)return;const gap=S.set.hrs*36e5,now=Date.now();let c=0;
+  S.bills.forEach(b=>{if(b.mine===false)return;b.members.forEach(m=>{if(!m.me&&!m.paid&&now-(m.last||b.ts)>=gap){m.last=now;m.due=true;c++;
+   notify('Still unpaid: '+m.name,'Owes '+fmt(m.amt)+' for \u201c'+b.title+'\u201d.',{b:b.id,m:m.id});
+   sb.from('bill_shares').update({last_reminded_at:new Date(now).toISOString()}).eq('id',m.id).then(()=>{})}})});if(c){save();drawSum()}};
  sb.auth.getSession().then(({data})=>{data.session?enterSB(data.session.user):authView()}).catch(()=>authView());
 }else{const su=users().find(x=>x.id===sid);su?enter(su):authView()}
 setInterval(checkRem,6e4);
