@@ -158,7 +158,7 @@ function equalise(){const d=ui.draft,t=paise(d.total);if(!(t>0))return toast('En
 
 /* ---------- pay via UPI ---------- */
 function payModal(bid,mid){const b=S.bills.find(x=>x.id===bid),m=b&&b.members.find(x=>x.id===mid);if(!m)return;
- const UP=b.mine===false?(b.upi||''):S.set.upi,UN=b.mine===false?(b.ownerName||'Splitly'):(S.set.name||'Splitly');if(!UP){modal('<h2>Add your UPI ID first</h2><p>Payments go to your UPI ID. Add it in Settings.</p><button class="btn p" data-a="settings">Open settings</button>');return}
+ const UP=b.mine===false?(b.upi||''):S.set.upi,UN=b.mine===false?(b.ownerName||'Splitly'):(S.set.name||'Splitly');if(!UP&&b.mine===false){modal(`<h2>${esc(b.ownerName||'Your friend')} hasn’t added a UPI ID yet</h2><p>Ask them to open Splitly, go to Settings, enter their UPI ID and tap Save. Their bills update by themselves, then you can try again.</p><button class="btn" data-a="close">Close</button>`);return}if(!UP){modal('<h2>Add your UPI ID first</h2><p>Payments go to your UPI ID. Add it in Settings.</p><button class="btn p" data-a="settings">Open settings</button>');return}
  const p=`pa=${encodeURIComponent(UP)}&pn=${encodeURIComponent(UN)}&am=${(m.amt/100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(b.title)}`;
  const apps=[['GPay','tez://upi/pay?'],['PhonePe','phonepe://pay?'],['Paytm','paytmmp://pay?'],['super.money','upi://pay?'],['Navi','upi://pay?'],['Any UPI app','upi://pay?']];
  modal(`<h2>${esc(m.name)} pays ${fmt(m.amt)}</h2><p style="color:var(--mut)">To ${esc(UP)} for ${esc(b.title)}. Open this on the phone that has the UPI app.</p>
@@ -323,12 +323,14 @@ if(sb){
   S.groups=g.data.map(x=>({id:x.id,name:x.name,mine:x.owner_id===me.id,members:gm.data.filter(m=>m.group_id===x.id).map(m=>({id:m.id,name:m.name,phone:m.phone}))}));
   S.bills=b.data.map(x=>({id:x.id,ts:Date.parse(x.created_at),gid:x.group_id||'',mine:x.owner_id===me.id,ownerName:x.owner_name||'',upi:x.payee_upi||'',title:x.title,cat:x.category,date:x.bill_date,total:Number(x.total_paise),
    members:bs.data.filter(s=>s.bill_id===x.id).map(s=>({id:s.id,name:s.name,phone:s.phone||'',amt:Number(s.amount_paise),me:s.is_owner,paid:s.paid,at:s.paid_at?Date.parse(s.paid_at):0,last:s.last_reminded_at?Date.parse(s.last_reminded_at):0,due:(prev[s.id]||{}).due}))}));
+  const miss=S.bills.filter(x=>x.mine&&!x.upi&&S.set.upi);if(miss.length){miss.forEach(x=>{x.upi=S.set.upi;x.ownerName=x.ownerName||S.set.name});sb.from('bills').update({payee_upi:S.set.upi,owner_name:S.set.name}).in('id',miss.map(x=>x.id)).then(()=>{})}
   pulled=true;await pullNotes();save();if(!$('#modal').innerHTML&&ui.tab!=='ledger')draw();else{drawSum();badge()}}
 
  async function pullNotes(){const r=await sb.from('notifications').select('*').order('created_at',{ascending:false}).limit(60);if(r.error||!me)return;
   const old=new Set(S.notes.map(n=>n.id)),srv=r.data.map(n=>({id:n.id,ts:Date.parse(n.created_at),title:n.title,body:n.body,read:n.is_read,ref:n.share_id?{b:n.bill_id,m:n.share_id}:undefined}));
   if(nSeen)srv.forEach(n=>{if(!old.has(n.id)&&!n.read){try{if('Notification' in window&&Notification.permission==='granted')new Notification(n.title,{body:n.body})}catch(e){}toast(n.title)}});
   nSeen=true;S.notes=[...srv,...S.notes.filter(n=>String(n.id).length<36)].sort((a,b)=>b.ts-a.ts).slice(0,60);save();badge()}
+ const _ss=A.saveSet;A.saveSet=function(){_ss();S.bills.forEach(x=>{if(x.mine!==false){x.upi=S.set.upi;x.ownerName=S.set.name}});if(S.set.upi&&me)sb.from('bills').update({payee_upi:S.set.upi,owner_name:S.set.name}).eq('owner_id',me.id).then(()=>{})};
  const _bell=A.bell;A.bell=function(){_bell();sb.from('notifications').update({is_read:true}).eq('is_read',false).then(()=>{})};
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me)pull()});
  function owedCard(b){const m=myShare(b)||{amt:0,paid:false};
