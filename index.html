@@ -135,13 +135,13 @@ function drawList(){const q=ui.q.toLowerCase();
 
 /* ---------- group splits ---------- */
 function drawBills(){const v=$('#view');
- v.innerHTML=`<div class="card"><h2>Group splits</h2><p class="m" style="color:var(--mut);margin-top:0">Split a bill equally or give each person a custom amount. Unpaid people get a reminder every ${S.set.hrs} hours while Splitly is open.</p><div class="acts"><button class="btn p" data-a="newGroup">New group</button><button class="btn" data-a="newBill">One-off bill</button></div></div>`+groupCards()+
+ v.innerHTML=`<div class="card"><h2>Group splits</h2><p class="m" style="color:var(--mut);margin-top:0">Split a bill equally or give each person a custom amount. Unpaid people get a reminder about every 10 hours.</p><div class="acts"><button class="btn p" data-a="newGroup">New group</button><button class="btn" data-a="newBill">One-off bill</button></div></div>`+groupCards()+
  (S.bills.length?S.bills.map(billCard).join(''):'<div class="card empty">No split bills yet. Create one to start tracking who owes you.</div>')}
 function billCard(b){const paid=b.members.filter(m=>m.paid).reduce((a,m)=>a+m.amt,0);
  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${esc(b.title)}</b><div style="color:var(--mut);font-size:13px">${(S.groups.find(g=>g.id===b.gid)||{}).name?esc(S.groups.find(g=>g.id===b.gid).name)+' · ':''}${esc(b.cat)} · ${dt(b.date)} · ${fmt(b.total)}</div></div><button class="btn s d" data-a="delBill" data-id="${b.id}">Delete</button></div>
  <div class="prog"><i style="width:${b.total?paid/b.total*100:0}%"></i></div><small style="color:var(--mut)">${fmt(paid)} of ${fmt(b.total)} settled</small>
  ${b.members.map(m=>`<div class="mem"><div><b>${esc(m.name)}</b> <span class="chip ${m.paid?'ok':'wait'}">${m.paid?'Paid':'Pending'}</span><div style="color:var(--mut);font-size:13px">${fmt(m.amt)}${m.me?'':m.phone?' · +'+esc(m.phone):' · no number yet'}${m.paid&&m.at?' · paid '+new Date(m.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):''}</div></div>
- ${m.me||m.paid?'':`<div class="acts"><button class="btn s p" data-a="pay" data-b="${b.id}" data-m="${m.id}">Pay</button><button class="btn s" data-a="paid" data-b="${b.id}" data-m="${m.id}">Mark paid</button><button class="btn s" data-a="remind" data-b="${b.id}" data-m="${m.id}">Remind</button><button class="btn s" data-a="phone" data-b="${b.id}" data-m="${m.id}">${m.phone?'Edit number':'Add number'}</button></div>`}</div>`).join('')}</div>`}
+ ${m.me||m.paid?'':`<div class="acts"><button class="btn s" data-a="paid" data-b="${b.id}" data-m="${m.id}">Mark paid</button><button class="btn s" data-a="remind" data-b="${b.id}" data-m="${m.id}">Remind</button><button class="btn s" data-a="phone" data-b="${b.id}" data-m="${m.id}">${m.phone?'Edit number':'Add number'}</button></div>`}</div>`).join('')}</div>`}
 function billForm(){const d=ui.draft;
  modal(`<h2>New split bill${d.gid?' · '+esc((S.groups.find(x=>x.id===d.gid)||{}).name||''):''}</h2><div class="row"><div><label for="b-title">Bill name</label><input id="b-title" value="${esc(d.title)}" placeholder="Dinner at Murugan Idli"></div>
  <div><label for="b-total">Total (₹)</label><input id="b-total" type="number" inputmode="decimal" min="0" step="0.01" value="${d.total}"></div>
@@ -157,13 +157,6 @@ function equalise(){const d=ui.draft,t=paise(d.total);if(!(t>0))return toast('En
  const n=d.rows.length,base=Math.floor(t/n),extra=t-base*n;d.rows.forEach((r,i)=>r.amt=((base+(i<extra?1:0))/100).toFixed(2))}
 
 /* ---------- pay via UPI ---------- */
-function payModal(bid,mid){const b=S.bills.find(x=>x.id===bid),m=b&&b.members.find(x=>x.id===mid);if(!m)return;
- const UP=b.mine===false?(b.upi||''):S.set.upi,UN=b.mine===false?(b.ownerName||'Splitly'):(S.set.name||'Splitly');if(!UP&&b.mine===false){modal(`<h2>${esc(b.ownerName||'Your friend')} hasn’t added a UPI ID yet</h2><p>Ask them to open Splitly, go to Settings, enter their UPI ID and tap Save. Their bills update by themselves, then you can try again.</p><button class="btn" data-a="close">Close</button>`);return}if(!UP){modal('<h2>Add your UPI ID first</h2><p>Payments go to your UPI ID. Add it in Settings.</p><button class="btn p" data-a="settings">Open settings</button>');return}
- const cl=s=>String(s||'').replace(/[^A-Za-z0-9 ]/g,'').trim().slice(0,30)||'Splitly',p=`pa=${encodeURIComponent(UP)}&pn=${encodeURIComponent(cl(UN))}`,pf=p+`&am=${(m.amt/100).toFixed(2)}&cu=INR&tn=${encodeURIComponent(cl(b.title))}`;
- const apps=[['GPay','tez://upi/pay?'],['PhonePe','phonepe://pay?'],['Paytm','paytmmp://pay?'],['super.money','upi://pay?'],['Navi','upi://pay?'],['Any UPI app','upi://pay?']];
- modal(`<h2>${esc(m.name)} pays ${fmt(m.amt)}</h2><p style="color:var(--mut)">To ${esc(UP)} for ${esc(b.title)}. Your UPI app opens with <b>${fmt(m.amt)}</b> already filled in. Check it and pay.</p>
- <div class="apps">${apps.map(([n,u])=>`<a href="${u}${pf}" data-a="launch" data-b="${bid}" data-m="${mid}">${n}</a>`).join('')}</div>
- <p style="color:var(--mut);font-size:13px;margin-bottom:4px">If your bank blocks the filled-in amount, use these and type the amount yourself:</p><div class="apps">${apps.filter(a=>['GPay','PhonePe','Paytm','Any UPI app'].includes(a[0])).map(([n,u])=>`<a href="${u}${p}" data-a="launch" data-b="${bid}" data-m="${mid}">${n} · no amount</a>`).join('')}</div><p style="color:var(--mut);font-size:13px">super.money and Navi open through your phone’s UPI chooser. When you come back, Splitly asks if the payment went through.</p><button class="btn" data-a="close">Close</button>`)}
 function setPaid(bid,mid){const b=S.bills.find(x=>x.id===bid),m=b&&b.members.find(x=>x.id===mid);if(!m||m.paid)return;
  m.paid=true;m.at=Date.now();S.pay.unshift({id:uid(),ts:m.at,name:m.name,amt:m.amt,bill:b.title});save();
  notify(m.name+' paid '+fmt(m.amt),'Marked as paid for “'+b.title+'”. Everyone in the group can be told from the Remind button.');modal('');draw()}
@@ -212,10 +205,9 @@ const A={
   S.bills.unshift(b);S.tx.push({id:uid(),ts:Date.now(),type:'Split',amt:sh[0],cat:d.cat,date:d.date,note:b.title+' (my share)',bill:b.id});
   save();modal('');draw();toast('Bill created')},
  delBill:d=>ask('Delete this bill and its history?','doDelBill',d.id),doDelBill:d=>{S.bills=S.bills.filter(b=>b.id!==d.id);S.tx=S.tx.filter(t=>t.bill!==d.id);save();modal('');draw()},
- pay:d=>payModal(d.b,d.m),launch:d=>{ui.pend={b:d.b,m:d.m}},
  paid:d=>setPaid(d.b,d.m),
  remind:d=>{const b=S.bills.find(x=>x.id===d.b),m=b&&b.members.find(x=>x.id===d.m);if(!m||m.paid)return toast('Already paid, or the bill was deleted');const msg=remindMsg(b,m);if(m.due){m.due=false;save();drawSum()}
-  modal(`<h2>Remind ${esc(m.name)}</h2><p>${esc(msg)}</p><div class="acts"><a class="btn p" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${m.phone||''}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a><a class="btn" style="text-decoration:none" href="sms:${m.phone?'+'+m.phone:''}?body=${encodeURIComponent(msg)}">Send SMS</a><button class="btn" data-a="close">Close</button></div>`)},
+    modal(`<h2>Remind ${esc(m.name)}</h2><p>${esc(msg)}</p><div class="acts"><a class="btn p" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${m.phone||''}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a><a class="btn" style="text-decoration:none" href="sms:${m.phone?'+'+m.phone:''}?body=${encodeURIComponent(msg)}">Send SMS</a><button class="btn" data-a="close">Close</button></div>`)},
  bell(){S.notes.forEach(n=>n.read=true);save();badge();
   modal(`<h2>Alerts</h2>${'Notification' in window&&Notification.permission==='default'?'<button class="btn s p" data-a="perm">Turn on phone notifications</button>':''}${S.notes.length?S.notes.map(n=>`<div class="tx"><div><b>${esc(n.title)}</b><div class="m">${esc(n.body)}</div>${n.ref?`<button class="btn s p" style="margin-top:6px" data-a="remind" data-b="${n.ref.b}" data-m="${n.ref.m}">Send reminder</button>`:''}</div><span class="m">${new Date(n.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</span></div>`).join(''):'<div class="empty">No alerts yet.</div>'}<div class="acts"><button class="btn" data-a="close">Close</button></div>`)},
  perm(){try{Notification.requestPermission().then(()=>A.bell())}catch(e){toast('Notifications are not supported here')}},
@@ -274,6 +266,7 @@ Object.assign(A,{
  phone:d=>{const b=S.bills.find(x=>x.id===d.b),m=b&&b.members.find(x=>x.id===d.m);if(!m)return;modal(`<h2>${esc(m.name)}’s number</h2><label for="p-n">Mobile number</label><input id="p-n" type="tel" inputmode="tel" value="${esc((m.phone||'').replace(/^91/,''))}" placeholder="98765 43210"><p class="err" id="p-err"></p><div class="acts"><button class="btn p" data-a="savePhone" data-b="${d.b}" data-m="${d.m}">Save</button><button class="btn" data-a="close">Cancel</button></div>`)},
  savePhone:d=>{const b=S.bills.find(x=>x.id===d.b),m=b&&b.members.find(x=>x.id===d.m),x=normPh($('#p-n').value);if(!m)return;
   if(x&&(x.length<11||x.length>15))return $('#p-err').textContent='Use a 10-digit mobile number.';m.phone=x;save();modal('');draw();toast('Number saved')},
+ copy:d=>{const t=d.t;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copied: '+t)).catch(()=>toast('Could not copy. Select the text and copy it by hand.'))},
  authMode:d=>{mode=d.k;authView()},pick:d=>{$('#a-name').value=d.n;$('#a-pin').focus()},
  async login(){const n=$('#a-name').value.trim(),u=users().find(x=>x.name.toLowerCase()===n.toLowerCase());
   if(!u||await hash($('#a-pin').value,u.salt)!==u.hash)return $('#a-err').textContent='Name or PIN is wrong.';enter(u)},
@@ -335,7 +328,7 @@ if(sb){
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me)pull()});
  function owedCard(b){const m=myShare(b)||{amt:0,paid:false};
   return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>${esc(b.title)}</b><div style="color:var(--mut);font-size:13px">From ${esc(b.ownerName||'a friend')} \u00b7 ${dt(b.date)} \u00b7 Total ${fmt(b.total)}</div></div><span class="chip ${m.paid?'ok':'wait'}">${m.paid?'Paid':'You owe'}</span></div>
-  <div class="amt" style="font-size:22px;margin-top:6px">${fmt(m.amt)}</div>${m.paid||!m.id?'':`<div class="acts"><button class="btn s p" data-a="pay" data-b="${b.id}" data-m="${m.id}">Pay ${esc(b.ownerName||'')}</button></div>`}
+  <div class="amt" style="font-size:22px;margin-top:6px">${fmt(m.amt)}</div>${m.paid?'':b.upi?`<div style="margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:10px"><div style="color:var(--mut);font-size:13px">Pay ${esc(b.ownerName||'your friend')} in your UPI app</div><div style="font-weight:600;word-break:break-all">${esc(b.upi)}</div><div class="acts"><button class="btn s p" data-a="copy" data-t="${esc(b.upi)}">Copy UPI ID</button><button class="btn s p" data-a="copy" data-t="${(m.amt/100).toFixed(2)}">Copy ${fmt(m.amt)}</button></div></div>`:`<p style="color:var(--mut);font-size:13px">${esc(b.ownerName||'Your friend')} hasn\u2019t added a UPI ID yet.</p>`}
   <div style="margin-top:8px">${b.members.filter(x=>!x.me).map(x=>`<div class="mem"><span>${esc(x.id===m.id?'You':x.name)} \u00b7 ${fmt(x.amt)}</span><span class="chip ${x.paid?'ok':'wait'}">${x.paid?'Paid':'Pending'}</span></div>`).join('')}</div></div>`}
  const _bc=billCard;billCard=function(b){return b.mine===false?owedCard(b):_bc(b)};
  const _sp=setPaid;setPaid=function(bid,mid){const b=S.bills.find(x=>x.id===bid),m=b&&b.members.find(x=>x.id===mid);if(!m)return;
