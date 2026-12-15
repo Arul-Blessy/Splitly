@@ -88,16 +88,17 @@ function badge(){const n=S.notes.filter(x=>!x.read).length;$('#dot').innerHTML=n
 
 /* ---------- summary (derived, never stored) ---------- */
 function drawSum(){
- const m=ui.month,list=S.tx.filter(t=>t.date.startsWith(m));
+ const m=ui.month,list=allTx().filter(t=>t.date.startsWith(m));
  const spend=list.filter(t=>t.type!=='Income'),spent=spend.reduce((a,t)=>a+t.amt,0),inc=list.filter(t=>t.type==='Income').reduce((a,t)=>a+t.amt,0);
  const by={};spend.forEach(t=>by[t.cat]=(by[t.cat]||0)+t.amt);
  const top=Object.entries(by).sort((a,b)=>b[1]-a[1]);
  const left=S.set.cap-spent;
+ const oweMe=S.bills.filter(b=>b.mine===false).reduce((a,b)=>{const q=me&&b.members.find(x=>x.phone&&x.phone===me.phone);return a+(q&&!q.paid?q.amt:0)},0);
  const owed=S.bills.filter(b=>b.mine!==false).reduce((a,b)=>a+b.members.filter(x=>!x.me&&!x.paid).reduce((s,x)=>s+x.amt,0),0);
  $('#sum').innerHTML=dueCard()+`<div class="card hero"><div class="stat"><small>${left<0?'Over budget in '+monthName()+' by':'Left to spend in '+monthName()}</small><b>${fmt(Math.abs(left))}</b></div><div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><label for="inl-cap" style="margin:0;color:inherit;opacity:.9">Monthly budget (₹)</label><input id="inl-cap" type="number" inputmode="decimal" min="0" step="1" value="${S.set.cap/100}" style="width:130px;min-height:36px"></div>
  <div class="bar" style="background:rgba(255,255,255,.3)"><i style="width:${Math.min(100,S.set.cap?spent/S.set.cap*100:0)}%;background:#fff"></i></div></div>
  <div class="grid"><div class="card stat"><small>Spent</small><b>${fmt(spent)}</b></div><div class="card stat"><small>Income</small><b>${fmt(inc)}</b></div>
- <div class="card stat"><small>Top category</small><b>${top[0]?esc(top[0][0]):'–'}</b></div><div class="card stat"><small>Friends still owe you</small><b>${fmt(owed)}</b></div></div>
+ <div class="card stat"><small>Top category</small><b>${top[0]?esc(top[0][0]):'–'}</b></div><div class="card stat"><small>Friends still owe you</small><b>${fmt(owed)}</b></div><div class="card stat"><small>You owe friends</small><b>${fmt(oweMe)}</b></div></div>
  ${top.length?`<div class="card"><div class="bar">${top.map(([c,v])=>`<i title="${c}" style="width:${v/spent*100}%;background:${COL[CATS.indexOf(c)]||'#888'}"></i>`).join('')}</div><div class="legend">${top.map(([c,v])=>`<span style="--c:${COL[CATS.indexOf(c)]||'#888'}">${esc(c)} ${fmt(v)}</span>`).join('')}</div></div>`:''}${dayChart(spend)}`}
 function monthName(){return new Date(ui.month+'-01T00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'})}
 function dayChart(spend){if(!spend.length)return'';const[y,m]=ui.month.split('-').map(Number),n=new Date(y,m,0).getDate(),d=Array(n).fill(0);
@@ -105,6 +106,15 @@ function dayChart(spend){if(!spend.length)return'';const[y,m]=ui.month.split('-'
  return `<div class="card"><h2>Spending by day</h2><div class="days">${d.map((v,i)=>`<div title="${i+1}: ${fmt(v)}"><i style="height:${v/mx*100}%"></i></div>`).join('')}</div><div style="display:flex;justify-content:space-between;color:var(--mut);font-size:12px"><span>1</span><span>${n}</span></div></div>`}
 function ask(msg,a,id){modal(`<h2>${msg}</h2><div class="acts"><button class="btn p" data-a="${a}" data-id="${id}">Yes, delete</button><button class="btn" data-a="close">Cancel</button></div>`)}
 
+function dbOn(){try{return !!sb&&!!me}catch(e){return false}}
+function allTx(){if(!dbOn())return S.tx;const out=S.tx.filter(t=>t.type!=='Split');
+ S.bills.forEach(b=>{const m=b.mine===false?b.members.find(x=>x.phone&&x.phone===me.phone):b.members.find(x=>x.me);
+  if(m&&m.amt>0)out.push({id:'d'+b.id,ts:b.ts||0,type:'Split',amt:m.amt,cat:b.cat,date:b.date,note:b.title+(b.mine===false?' (your share)':' (my share)'),derived:true,bill:b.id})});return out}
+function history(){const L=[];
+ S.bills.forEach(b=>{if(b.mine===false){const m=me&&b.members.find(x=>x.phone&&x.phone===me.phone);if(m&&m.paid)L.push({dir:'out',who:b.ownerName||'a friend',amt:m.amt,bill:b.title,ts:m.at||b.ts||0})}
+  else b.members.forEach(m=>{if(!m.me&&m.paid)L.push({dir:'in',who:m.name,amt:m.amt,bill:b.title,ts:m.at||b.ts||0})})});
+ if(!dbOn())S.pay.forEach(x=>L.push({dir:'in',who:x.name,amt:x.amt,bill:x.bill,ts:x.ts}));
+ return L.sort((a,b)=>b.ts-a.ts)}
 /* ---------- tabs ---------- */
 function drawTabs(){$('#tabs').innerHTML=[['ledger','Ledger'],['bills','Group splits'],['people','People & history']].map(([k,l])=>`<button class="tab" role="tab" aria-selected="${ui.tab===k}" data-a="tab" data-k="${k}">${l}</button>`).join('')}
 function draw(){drawSum();drawTabs();const v=$('#view');
@@ -127,11 +137,11 @@ function filters(){return `<div class="row" style="margin-bottom:8px">
  <div><label for="ft">Type</label><select id="ft">${opts(['All','Expense','Income','Split'],ui.type)}</select></div>
  <div><label for="fs">Sort</label><select id="fs">${[['date-desc','Newest'],['date-asc','Oldest'],['amt-desc','Highest'],['amt-asc','Lowest']].map(([v,l])=>`<option value="${v}" ${ui.sort===v?'selected':''}>${l}</option>`).join('')}</select></div></div>`}
 function drawList(){const q=ui.q.toLowerCase();
- let l=S.tx.filter(t=>t.date.startsWith(ui.month)&&(ui.cat==='All'||t.cat===ui.cat)&&(ui.type==='All'||t.type===ui.type)&&t.note.toLowerCase().includes(q));
+ let l=allTx().filter(t=>t.date.startsWith(ui.month)&&(ui.cat==='All'||t.cat===ui.cat)&&(ui.type==='All'||t.type===ui.type)&&t.note.toLowerCase().includes(q));
  const[k,d]=ui.sort.split('-');l.sort((a,b)=>(k==='date'?a.date.localeCompare(b.date)||a.ts-b.ts:a.amt-b.amt)*(d==='asc'?1:-1));
  $('#list').innerHTML=l.length?l.map(t=>`<div class="tx"><div><b>${esc(t.note||t.cat)}</b><div class="m">${esc(t.cat)} · ${dt(t.date)} · ${t.type}</div></div>
  <div style="text-align:right"><div class="amt ${t.type==='Income'?'in':''}">${t.type==='Income'?'+':'−'}${fmt(t.amt)}</div>
- <div class="acts" style="justify-content:flex-end">${t.bill?'':`<button class="btn s" data-a="editTx" data-id="${t.id}">Edit</button>`}<button class="btn s d" data-a="delTx" data-id="${t.id}">Delete</button></div></div></div>`).join(''):'<div class="empty">Nothing here for this month. Add a transaction above.</div>'}
+ <div class="acts" style="justify-content:flex-end">${t.bill?'':`<button class="btn s" data-a="editTx" data-id="${t.id}">Edit</button>`}${t.derived?'':`<button class="btn s d" data-a="delTx" data-id="${t.id}">Delete</button>`}</div></div></div>`).join(''):'<div class="empty">Nothing here for this month. Add a transaction above.</div>'}
 
 /* ---------- group splits ---------- */
 function drawBills(){const v=$('#view');
@@ -180,7 +190,8 @@ function checkRem(){if(!me)return;const gap=S.set.hrs*36e5,now=Date.now();let c=
 function drawPeople(){const P={};S.bills.forEach(b=>b.members.forEach(m=>{if(m.me||b.mine===false)return;const k=m.name.trim().toLowerCase();const p=P[k]=P[k]||{n:m.name,paid:0,due:0};m.paid?p.paid+=m.amt:p.due+=m.amt}));
  const L=Object.values(P);
  $('#view').innerHTML=`<div class="card"><h2>People</h2>${L.length?L.map(p=>`<div class="tx"><div><b>${esc(p.n)}</b><div class="m">Given on their behalf: ${fmt(p.paid+p.due)}</div></div><div style="text-align:right"><div class="amt in">Paid ${fmt(p.paid)}</div><div class="amt" style="color:var(--warn)">Owes ${fmt(p.due)}</div></div></div>`).join(''):'<div class="empty">People appear here after you create a split bill.</div>'}</div>
- <div class="card"><h2>Payment history</h2>${S.pay.length?S.pay.map(x=>`<div class="tx"><div><b>${esc(x.name)}</b><div class="m">${esc(x.bill)} · ${new Date(x.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}</div></div><div class="amt in">+${fmt(x.amt)}</div></div>`).join(''):'<div class="empty">No payments received yet.</div>'}</div>`}
+ <div class="card"><h2>Payment history</h2>${(()=>{const L=history(),tin=L.filter(x=>x.dir==='in').reduce((a,x)=>a+x.amt,0),tout=L.filter(x=>x.dir==='out').reduce((a,x)=>a+x.amt,0);
+  return `<div class="grid" style="margin-bottom:6px"><div class="stat"><small>Received</small><b style="color:var(--ok)">${fmt(tin)}</b></div><div class="stat"><small>Paid out</small><b>${fmt(tout)}</b></div></div>`+(L.length?L.map(x=>`<div class="tx"><div><b>${x.dir==='in'?esc(x.who)+' paid you':'You paid '+esc(x.who)}</b><div class="m">${esc(x.bill)} \u00b7 ${x.ts?new Date(x.ts).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):''}</div></div><div class="amt ${x.dir==='in'?'in':''}">${x.dir==='in'?'+':'\u2212'}${fmt(x.amt)}</div></div>`).join(''):'<div class="empty">No payments yet.</div>')})()}</div>`}
 
 /* ---------- actions ---------- */
 const A={
